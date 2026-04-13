@@ -1054,6 +1054,89 @@ export class AuthManager {
   }
 
   /**
+   * Import cookies from a JSON string and save as auth state.
+   *
+   * Accepts two formats:
+   * 1. Playwright storage state: { cookies: [...], origins: [...] }
+   * 2. Raw cookie array: [ { name, value, domain, path, ... }, ... ]
+   *
+   * This lets users authenticate without a browser by exporting cookies from
+   * their own browser session and importing them here.
+   */
+  async importCookiesFromJson(cookiesJson: string): Promise<{ success: boolean; cookieCount: number; message: string }> {
+    try {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(cookiesJson);
+      } catch {
+        return { success: false, cookieCount: 0, message: "Invalid JSON: could not parse cookie input" };
+      }
+
+      let cookies: unknown[];
+
+      if (
+        parsed !== null &&
+        typeof parsed === "object" &&
+        !Array.isArray(parsed) &&
+        Array.isArray((parsed as Record<string, unknown>).cookies)
+      ) {
+        // Playwright storage state format
+        cookies = (parsed as { cookies: unknown[] }).cookies;
+      } else if (Array.isArray(parsed)) {
+        // Raw cookie array
+        cookies = parsed;
+      } else {
+        return {
+          success: false,
+          cookieCount: 0,
+          message: "Invalid format. Expected Playwright storage state { cookies: [...] } or raw cookie array [...]",
+        };
+      }
+
+      if (cookies.length === 0) {
+        return { success: false, cookieCount: 0, message: "Cookie list is empty" };
+      }
+
+      // Check for critical Google auth cookies
+      const cookieNames = new Set(
+        cookies
+          .filter((c): c is Record<string, unknown> => typeof c === "object" && c !== null)
+          .map((c) => String(c.name ?? ""))
+      );
+      const criticalFound = CRITICAL_COOKIE_NAMES.filter((name) => cookieNames.has(name));
+
+      if (criticalFound.length === 0) {
+        log.warning("⚠️  No critical Google auth cookies found in the provided list.");
+        log.warning(`   Expected one of: ${CRITICAL_COOKIE_NAMES.join(", ")}`);
+        log.warning("   Login may not work. Saving anyway...");
+      } else {
+        log.success(`✅ Found ${criticalFound.length} critical auth cookies: ${criticalFound.join(", ")}`);
+      }
+
+      // Build Playwright storage state
+      const storageState = {
+        cookies,
+        origins: (parsed as Record<string, unknown>).origins ?? [],
+      };
+
+      // Ensure the browser state directory exists
+      await fs.mkdir(CONFIG.browserStateDir, { recursive: true });
+
+      await fs.writeFile(this.stateFilePath, JSON.stringify(storageState, null, 2), { encoding: "utf-8" });
+
+      const msg = `Imported ${cookies.length} cookies (${criticalFound.length} critical auth cookies found)`;
+      log.success(`✅ ${msg}`);
+      log.success(`  📄 Saved to: ${this.stateFilePath}`);
+
+      return { success: true, cookieCount: cookies.length, message: msg };
+    } catch (error) {
+      const msg = `Failed to import cookies: ${error instanceof Error ? error.message : String(error)}`;
+      log.error(`❌ ${msg}`);
+      return { success: false, cookieCount: 0, message: msg };
+    }
+  }
+
+  /**
    * HARD RESET: Completely delete ALL authentication state
    */
   async hardResetState(): Promise<boolean> {

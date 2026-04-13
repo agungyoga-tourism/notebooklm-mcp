@@ -59,6 +59,33 @@ export const systemTools: Tool[] = [
     },
   },
   {
+    name: "import_cookies",
+    description:
+      "Import Google session cookies to authenticate with NotebookLM without opening a browser. " +
+      "Useful in headless/server environments where a browser window cannot be displayed.\n\n" +
+      "HOW TO GET YOUR COOKIES:\n" +
+      "1. Open NotebookLM (notebooklm.google.com) in your local browser and sign in\n" +
+      "2. Open DevTools (F12) → Application → Cookies → select 'accounts.google.com' and 'notebooklm.google.com'\n" +
+      "3. Install a cookie export extension (e.g. 'EditThisCookie', 'Cookie Editor') and export as JSON\n" +
+      "4. Paste the JSON here as the 'cookies_json' parameter\n\n" +
+      "ACCEPTED FORMATS:\n" +
+      "- Playwright storage state: { \"cookies\": [...], \"origins\": [...] }\n" +
+      "- Raw cookie array: [ { \"name\": \"SID\", \"value\": \"...\", \"domain\": \".google.com\", ... }, ... ]\n\n" +
+      "After importing, call 'get_health' to confirm authentication is valid.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        cookies_json: {
+          type: "string",
+          description:
+            "JSON string containing cookies. Either a Playwright storage state object " +
+            "{ cookies: [...] } or a raw cookie array [{ name, value, domain, path, ... }].",
+        },
+      },
+      required: ["cookies_json"],
+    },
+  },
+  {
     name: "re_auth",
     description:
       "Switch to a different Google account or re-authenticate. " +

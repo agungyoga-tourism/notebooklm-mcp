@@ -475,6 +475,46 @@ export class ToolHandlers {
   }
 
   /**
+   * Handle import_cookies tool
+   *
+   * Imports Google session cookies from a JSON string, enabling authentication
+   * without a browser. Useful in headless or server environments.
+   */
+  async handleImportCookies(
+    args: { cookies_json: string },
+    sendProgress?: ProgressCallback
+  ): Promise<ToolResult<{ status: string; message: string; authenticated: boolean; cookie_count: number }>> {
+    await sendProgress?.("Parsing and validating cookies...", 1, 3);
+    log.info(`🔧 [TOOL] import_cookies called`);
+
+    const { cookies_json } = args;
+
+    if (!cookies_json || typeof cookies_json !== "string" || cookies_json.trim().length === 0) {
+      return { success: false, error: "cookies_json is required and must be a non-empty string" };
+    }
+
+    const result = await this.authManager.importCookiesFromJson(cookies_json);
+
+    if (!result.success) {
+      log.error(`❌ [TOOL] import_cookies failed: ${result.message}`);
+      return { success: false, error: result.message };
+    }
+
+    await sendProgress?.("Cookies saved successfully!", 3, 3);
+    log.success(`✅ [TOOL] import_cookies completed (${result.cookieCount} cookies)`);
+
+    return {
+      success: true,
+      data: {
+        status: "authenticated",
+        message: result.message + ". Use get_health to verify the session is valid.",
+        authenticated: true,
+        cookie_count: result.cookieCount,
+      },
+    };
+  }
+
+  /**
    * Handle re_auth tool
    *
    * Performs a complete re-authentication:

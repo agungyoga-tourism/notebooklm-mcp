@@ -37,6 +37,7 @@ import {
   ListToolsRequestSchema,
   Tool,
 } from "@modelcontextprotocol/sdk/types.js";
+import fs from "fs/promises";
 
 import { AuthManager } from "./auth/auth-manager.js";
 import { SessionManager } from "./session/session-manager.js";
@@ -256,6 +257,13 @@ class NotebookLMMCPServer {
             );
             break;
 
+          case "import_cookies":
+            result = await this.toolHandlers.handleImportCookies(
+              args as { cookies_json: string },
+              sendProgress
+            );
+            break;
+
           case "re_auth":
             result = await this.toolHandlers.handleReAuth(
               args as { show_browser?: boolean },
@@ -416,6 +424,44 @@ async function main() {
     const cli = new CliHandler();
     await cli.handleCommand(args);
     process.exit(0);
+  }
+
+  // Handle: npx notebooklm-mcp auth import <cookies-file.json>
+  if (args.length >= 2 && args[0] === "auth" && args[1] === "import") {
+    const filePath = args[2];
+    if (!filePath) {
+      console.error("Usage: npx notebooklm-mcp auth import <cookies-file.json>");
+      console.error("");
+      console.error("Import Google session cookies from a JSON file to authenticate");
+      console.error("without opening a browser.");
+      console.error("");
+      console.error("HOW TO GET YOUR COOKIES:");
+      console.error("  1. Open NotebookLM in your browser and sign in");
+      console.error("  2. Install a cookie export extension (e.g. 'Cookie Editor')");
+      console.error("  3. Export cookies from google.com / notebooklm.google.com as JSON");
+      console.error("  4. Save the JSON to a file and pass it here");
+      process.exit(1);
+    }
+
+    let cookiesJson: string;
+    try {
+      cookiesJson = await fs.readFile(filePath, { encoding: "utf-8" });
+    } catch (err) {
+      console.error(`Error reading file: ${err instanceof Error ? err.message : String(err)}`);
+      process.exit(1);
+    }
+
+    const authManager = new AuthManager();
+    const result = await authManager.importCookiesFromJson(cookiesJson);
+
+    if (result.success) {
+      console.log(`✅ ${result.message}`);
+      console.log(`   Cookies saved. Run the MCP server and call 'get_health' to verify.`);
+      process.exit(0);
+    } else {
+      console.error(`❌ ${result.message}`);
+      process.exit(1);
+    }
   }
 
   // Print banner

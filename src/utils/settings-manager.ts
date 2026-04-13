@@ -40,6 +40,7 @@ const PROFILES: Record<ProfileName, string[]> = {
     "select_notebook",
     "get_notebook",
     "setup_auth",
+    "import_cookies",
     "list_sessions",
     "add_notebook",
     "update_notebook",
